@@ -1,0 +1,37 @@
+timestamp         : 20260306_193804
+input_file        : C:\Users\Admin\Desktop\csci484\diamonds_project\diamonds_wrangled.csv
+features          : ['carat', 'depth', 'table', 'cut', 'color', 'clarity']
+target            : log_price
+n_est_values      : [1, 51, 101, 151, 201, 251, 301, 351]
+random_state      : 42
+train_rows        : 37640
+val_rows          : 8066
+test_rows         : 8066
+total_subsets     : 63
+total_models      : 504
+
+── Best overall (wMAPE) ──────────────────────────────────────
+  features     : carat+depth+table+cut+color+clarity
+  subset_size  : 6
+  n_estimators : 351
+── Train Metrics ─────────────────────────────────────────────
+  R2           : 0.9973
+  RMSE         : 209.2229
+  MAE          : 110.7695
+  wMAPE        : 0.0282
+── Val Metrics ───────────────────────────────────────────────
+  R2           : 0.9807
+  RMSE         : 550.8961
+  MAE          : 281.4692
+  wMAPE        : 0.0716
+── Test Metrics ──────────────────────────────────────────────
+  R2           : 0.9810
+  RMSE         : 544.9508
+  MAE          : 286.6009
+  wMAPE        : 0.0730
+
+── Best-by-k summary ─────────────────────────────────────────
+  wMAPE  best: k=6  trees=351  val=0.0716  features=carat+depth+table+cut+color+clarity
+  RMSE   best: k=6  trees=251  val=550.6186  features=carat+depth+table+cut+color+clarity
+  MAE    best: k=6  trees=351  val=281.4692  features=carat+depth+table+cut+color+clarity
+  R2     best: k=6  trees=251  val=0.9807  features=carat+depth+table+cut+color+clarity

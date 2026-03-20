@@ -1,0 +1,39 @@
+timestamp         : 20260306_195256
+input_file        : C:\Users\Admin\Desktop\csci484\diamonds_project\diamonds\diamonds.csv
+dataset           : RAW diamonds.csv — no cleaning performed
+encoding          : ordinal inline (cut, color, clarity)
+features          : ['carat', 'depth', 'table', 'cut', 'color', 'clarity', 'x', 'y', 'z']
+target            : log_price (computed inline via np.log(price))
+n_est_values      : [1, 51, 101, 151, 201, 251, 301, 351]
+random_state      : 42
+train_rows        : 37757
+val_rows          : 8092
+test_rows         : 8091
+total_subsets     : 511
+total_models      : 4088
+
+── Best overall (wMAPE) ──────────────────────────────────────
+  features     : carat+depth+table+cut+color+clarity+x+y+z
+  subset_size  : 9
+  n_estimators : 301
+── Train Metrics ─────────────────────────────────────────────
+  R2           : 0.9972
+  RMSE         : 209.8306
+  MAE          : 99.7978
+  wMAPE        : 0.0254
+── Val Metrics ───────────────────────────────────────────────
+  R2           : 0.9795
+  RMSE         : 575.9213
+  MAE          : 274.1725
+  wMAPE        : 0.0694
+── Test Metrics ──────────────────────────────────────────────
+  R2           : 0.9820
+  RMSE         : 537.5802
+  MAE          : 267.2353
+  wMAPE        : 0.0684
+
+── Best-by-k summary ─────────────────────────────────────────
+  wMAPE  best: k=9  trees=301  val=0.0694  features=carat+depth+table+cut+color+clarity+x+y+z
+  RMSE   best: k=7  trees=151  val=552.1205  features=carat+depth+table+cut+color+clarity+z
+  MAE    best: k=9  trees=301  val=274.1725  features=carat+depth+table+cut+color+clarity+x+y+z
+  R2     best: k=7  trees=151  val=0.9812  features=carat+depth+table+cut+color+clarity+z

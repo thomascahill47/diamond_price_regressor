@@ -1,0 +1,14 @@
+timestamp       : 20260309_173050
+input_file      : C:\Users\Admin\Desktop\csci484\diamonds_project\code\diamonds_wrangled.csv
+features        : ['carat', 'depth', 'table', 'cut', 'color', 'clarity']
+target          : log_price
+n_estimators    : 300
+random_state    : 42
+train_rows      : 37640
+val_rows        : 8066
+test_rows       : 8066
+
+── Metrics ──────────────────────────────────────────────────
+  train   R²=0.9973  RMSE=209.3020  MAE=110.8221  wMAPE=0.0282
+  val     R²=0.9807  RMSE=551.0704  MAE=281.5908  wMAPE=0.0717
+  test    R²=0.9810  RMSE=544.6857  MAE=286.6802  wMAPE=0.0730

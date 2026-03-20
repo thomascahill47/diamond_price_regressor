@@ -1,0 +1,16 @@
+timestamp       : 20260306_193444
+input_file      : C:\Users\Admin\Desktop\csci484\diamonds_project\diamonds\diamonds.csv
+dataset         : RAW diamonds.csv — no cleaning performed
+encoding        : ordinal inline (cut, color, clarity)
+features        : ['carat', 'depth', 'table', 'cut', 'color', 'clarity', 'x', 'y', 'z']
+target          : log_price (computed inline via np.log(price))
+n_estimators    : 300
+random_state    : 42
+train_rows      : 37757
+val_rows        : 8092
+test_rows       : 8091
+
+── Metrics ──────────────────────────────────────────────────
+  train   R²=0.9972  RMSE=209.7783  MAE=99.7890  wMAPE=0.0254
+  val     R²=0.9795  RMSE=575.8940  MAE=274.1656  wMAPE=0.0694
+  test    R²=0.9820  RMSE=537.6027  MAE=267.2508  wMAPE=0.0684

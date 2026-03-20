@@ -1,0 +1,17 @@
+timestamp         : 20260306_182243
+input_file        : C:\Users\Admin\Desktop\csci484\diamonds_project\diamonds\diamonds.csv
+model             : LinearRegression (sklearn)
+encoding          : one-hot (cut, color, clarity)
+scaling           : StandardScaler (fit on train only)
+target            : price (raw price, not log-transformed)
+n_features_raw    : 9 (carat, cut, color, clarity, depth, table, x, y, z)
+n_features_encoded: 26
+random_state      : 42
+train_rows        : 37757
+val_rows          : 8092
+test_rows         : 8091
+
+── Metrics ──────────────────────────────────────────────────
+  train   R²=0.9198  RMSE=1126.40  MAE=740.06  wMAPE=0.1881
+  val     R²=0.9223  RMSE=1122.31  MAE=740.47  wMAPE=0.1873
+  test    R²=0.9169  RMSE=1153.71  MAE=741.53  wMAPE=0.1897

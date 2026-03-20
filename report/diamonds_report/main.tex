@@ -1,0 +1,861 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[caption=false]{subfig}
+\usepackage{url}
+
+\usepackage{placeins}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Predicting Diamond Prices Using Random Forest Regression and Linear Regression:\\
+A Comparative Study with Feature Engineering}
+
+\author{\IEEEauthorblockN{Thomas Cahill}
+\IEEEauthorblockA{\textit{Department of Computer Sciences} \\
+\textit{Coastal Carolina University}\\
+Conway, United States \\
+trcahill@coastal.edu}
+}
+
+\maketitle
+
+%-------------------------------------------------------------------
+\begin{abstract}
+Accurately predicting gemstone prices has significant commercial importance. Buyers, sellers, and appraisers depend on reliable price estimates to guide major purchasing decisions in a market where even a one-carat difference in weight can translate to thousands of dollars in value. With that being said, pricing is often inconsistent and driven by subjective grading and incomplete
+information. Machine learning offers a new path toward a more transparent,
+data-driven valuation of diamonds. This paper investigates diamond price prediction
+using the Diamonds dataset which has just under $54,000$ samples. Exploratory data analysis revealed paramount
+structural properties of the data including a bimodal log-price distribution,
+clear collinearity among physical dimension features, and corrupted rows due to duplicates, zero-dimension entries, and severe outliers. Although these corruptions accounted for a small portion of the dataset, these
+findings motivated a data preprocessing pipeline that eliminated the redundant
+dimension features $x$, $y$, and $z$, and transformed the prediction
+target to $\log(\text{price})$. Five
+models were trained and evaluated: a Linear Regression (LR) baseline
+trained directly on raw price, and four Random Forest Regressor (RFR)
+configurations --- a baseline on the wrangled dataset, a baseline on the raw dataset, and a exhaustive combinatorial sweep across all available feature subsets(6 for wrangled and 9 for raw). All RFR models were trained to predict $\log(\text{price})$ and metrics were back-transformed to raw dollars for evaluation; the raw-vs-wrangled distinction concerns only which features the model sees and if the duplicates and outliers are included($x$, $y$, $z$ included or excluded), not the target variable. The best RFR configuration on the wrangled dataset achieved a test wMAPE
+of \textbf{7.30\%}, while the best RFR on the raw dataset achieved
+\textbf{6.84\%} --- indicating that the Random Forest extracted marginal
+additional signal from the collinear dimension features $x$, $y$, and
+$z$ that were removed during preprocessing. Both configurations
+substantially outperformed the Linear Regression baseline of
+\textbf{18.97\%}. Results demonstrate that non-linear ensemble methods
+outperform linear models on this dataset, and that while domain-informed preprocessing produces a theoretically cleaner solution, brute-force feature inclusion marginally edges it out in raw predictive performance for this particular case.
+\end{abstract}
+
+%-------------------------------------------------------------------
+\section{Introduction}
+Diamond pricing is a complex, multi-dimensional problem that resists
+simple linear modeling. While the classic ``4 Cs'' --- cut, color,
+clarity, and carat --- are universally understood as the main determinants
+of a diamond's worth, the relationships between these four features and price
+are fundamentally non-linear. An easy example is a the price jump between a 0.99-carat and a 1.00-carat diamond: despite being physically near-identical, the 1.00-carat stone commands a
+disproportionately higher price due to buyer psychology and market
+anchoring at round-number thresholds. Linear Regression, the standard
+introductory model for price prediction, would assume a smooth, additive relationship between features and target --- an assumption we will see that this data violates routinely. This makes diamond price prediction a natural setting for comparing linear and non-linear approaches for optimal results.
+
+Before writing any modeling code, the dataset was examined manually:
+looking up what each feature actually measures and means, recognizing patterns or outliers, and forming hypotheses to test before the data confirmed or rejected them. One of the first things noticed when
+examining the distribution of cut grades was that there were
+\textit{a lot} of Premium and Ideal cuts --- far more than one might
+expect. This made intuitive sense upon reflection. Modern diamond cutting is now done with extremely precise machinery, so almost every stone produced today ends up with a high-quality cut grade and they are only getting better. This observation
+shaped expectations about cut as a predictive feature going into
+modeling --- if nearly every diamond has a high cut grade, the feature
+carries very little price signal. More observations like this are explained in the following section. 
+
+A central question motivating the experimental design was whether
+domain-informed preprocessing actually helps a non-linear model, or
+whether a Random Forest is capable of discovering redundant and
+irrelevant features on its own. To answer this directly, four RFR
+configurations were run: a baseline and combinatorial feature sweep on
+a wrangled dataset with physically redundant features removed, and the
+same two experiments on the raw dataset with all original features
+intact. This side-by-side design lets the results speak for themselves
+on whether human-guided feature removal outperforms brute-force
+inclusion when the model is powerful enough to learn non-linear
+relationships.
+
+The report is organized as follows. Section II describes the dataset,
+EDA findings, and the preprocessing decisions that followed. Section III
+details the methodology for all five model configurations and the
+evaluation framework. Section IV presents results, including the
+combinatorial feature searches and full Train/Val/Test metrics.
+Section V provides a comparative discussion across all models.
+Section VI concludes.
+
+
+%-------------------------------------------------------------------
+\section{Dataset Description and Exploratory Data Analysis}
+\subsection{Dataset Overview}
+
+The Diamonds dataset, sourced from the \texttt{ggplot2} R package, contains
+$53{,}940$ diamonds with the following features:
+
+\begin{itemize}
+    \item \textbf{carat} --- Weight of the diamond (continuous)
+    \item \textbf{cut} --- Quality of the cut: Fair, Good, Very Good, Premium, Ideal (ordinal)
+    \item \textbf{color} --- Diamond color from D (best) to J (worst) (ordinal)
+    \item \textbf{clarity} --- Clarity from I1 (worst) to IF (best) (ordinal)
+    \item \textbf{depth} --- Total depth percentage (continuous)
+    \item \textbf{table} --- Width of top facet as a percentage (continuous)
+    \item \textbf{x, y, z} --- Physical dimensions in mm (continuous)
+    \item \textbf{price} --- Diamond price in USD (target variable)
+\end{itemize}
+
+\subsection{Initial Observations}
+Before running any code, the dataset was examined at the feature level
+to build intuition about what each feature was actually measuring.
+Several questions came up immediately. Were the physical dimension
+features $x$, $y$, and $z$ just a restatement of carat? What is the
+actual difference between color and clarity --- are they measuring the
+same thing or genuinely independent properties? And would cut carry any
+real predictive power given how standardized modern cutting machinery
+has become? These questions directly shaped which plots were prioritized
+in the EDA and which preprocessing decisions were made before any model
+was trained.
+
+\subsection{Data Quality}
+
+The first thing I looked for before doing any visual analysis was whether
+the data was actually clean. As shown in Figure~\ref{fig:data_quality},
+the dataset had 146 duplicate rows, 35 rows where one or more physical
+dimensions ($x$, $y$, or $z$) were recorded as zero --- which is
+physically impossible for a real diamond --- and 3 extreme outliers in
+the $y$ and $z$ dimensions consistent with data entry errors. No missing
+values were present. In total, approximately 184 rows were removed prior
+to modeling, representing less than 0.35\% of the dataset.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{09_data_quality.png}
+
+\caption{Summary of data quality issues found during EDA. The 146 duplicate
+rows, 35 zero-dimension records, and 3 extreme outliers (likely data
+entry errors) were all removed prior to modeling. Together they represent
+$<$0.35\% of the dataset.}
+\label{fig:data_quality}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Price Distribution and Target Transformation}
+
+Figure~\ref{fig:price_dist} shows the distribution of raw prices
+alongside the log-transformed prices. The raw price is heavily
+right-skewed, with most diamonds priced under \$5{,}000 but a long tail
+extending past \$18{,}000. The log-price distribution reveals something
+more interesting: a \textbf{bimodal} pattern with two peaks, suggesting
+the market naturally separates into a ``budget'' tier and a ``premium''
+tier rather than forming a single smooth distribution.
+
+This observation directly influenced modeling decisions. Training a
+model to predict $\log(\text{price})$ rather than raw price brings the
+target distribution closer to normal, reduces the disproportionate
+influence of expensive outliers on mean-squared loss, and --- as
+confirmed by the results --- produces meaningfully better wMAPE than
+predicting raw prices directly.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{01_price_distribution.png}
+\caption{Price distribution on raw scale (left) and log scale (right). The
+bimodal log-price distribution suggests two distinct market tiers, and
+motivated using $\log(\text{price})$ as the model target.}
+\label{fig:price_dist}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Feature Correlations with Price}
+
+Figure~\ref{fig:corr_price} shows individual Pearson correlation
+coefficients between each feature and price. The results confirmed my
+pre-analysis hypothesis about the dimensions: \textbf{carat dominates at
+$r = 0.92$}, with $x$, $y$, and $z$ right behind at $r = 0.86$--$0.88$.
+The quality grades --- cut, color, and clarity --- are all weakly and
+\textit{negatively} correlated with price in isolation, a phenomenon
+known as the \textbf{size paradox}: larger, heavier diamonds tend to
+have lower-grade cuts and colors simply because large stones are rare
+regardless of quality, and consumers pay primarily for size.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{02_correlation_with_price.png}
+\caption{Pearson correlation of each feature with price. Carat is the
+dominant predictor ($r=0.92$), while the quality grades (cut, color,
+clarity) are weakly \textit{negative} due to the size paradox --- larger
+stones command higher prices regardless of quality grade.}
+\label{fig:corr_price}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Collinearity Among Physical Dimensions}
+
+Figure~\ref{fig:collinearity} presents the full feature collinearity
+matrix. The 0.95--0.98 intercorrelation among carat, $x$, $y$, and $z$
+confirmed what I suspected from the start: these four features are
+essentially measuring the same thing (the physical size of the stone).
+Including all four would give the model redundant information, inflate
+the apparent importance of size, and potentially hurt generalization.
+Accordingly, $x$, $y$, and $z$ were dropped; only \textbf{carat} was
+retained as the size proxy.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{11_feature_collinearity.png}
+\caption{Feature collinearity matrix. The carat/$x$/$y$/$z$ block shows
+correlations of 0.95--0.98, indicating severe redundancy. Only carat was
+retained. The $-0.43$ correlation between table and cut encoding
+reflects a known gemological relationship: ideal cuts have tighter table
+specifications.}
+\label{fig:collinearity}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Categorical Feature Analysis}
+
+A recurring theme in the EDA was the \textbf{cut paradox}. As shown in
+Figure~\ref{fig:mean_price_cat}, mean prices are highest for
+Premium-cut diamonds and lowest for Ideal cuts --- the exact opposite of
+what the grade implies. The difference between Fair (\$4,358) and Ideal
+(\$3,457) mean price is less than \$1,000 and goes in the wrong
+direction. This happens because cut grade is confounded with carat:
+buyers pay for size first, quality second. Going into modeling, I
+expected cut to show low feature importance, and that expectation was
+confirmed.
+
+Color and clarity show more meaningful price separation, particularly at
+higher carat weights. Clarity was the most well-behaved of the three
+quality features, with grades separating cleanly and in the correct
+order within carat bins.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{06_mean_price_by_category.png}
+\caption{Mean price by cut, color, and clarity category. Cut shows a
+paradoxical ordering: ``Ideal'' diamonds have the \textit{lowest} mean
+price. Color and clarity both show inverted orderings due to the size
+paradox, where higher-graded diamonds skew toward smaller, cheaper
+stones. These patterns explain why quality grades carry weak individual
+predictive power.}
+\label{fig:mean_price_cat}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Carat vs.\ Price Relationship}
+
+Figure~\ref{fig:carat_price} reveals one of the most important
+non-linearities in the dataset: \textbf{vertical striping at 0.5, 1.0,
+1.5, and 2.0 carats}. Diamonds cluster heavily at these round-number
+thresholds because of buyer psychology --- a 0.99 ct stone is priced
+very differently from a 1.01 ct stone despite being nearly physically
+identical. This stepped, non-linear relationship is exactly the kind of
+pattern that a Random Forest can capture naturally through its split
+structure, but that a linear model struggles with.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{04_carat_vs_price.png}
+\caption{Carat vs.\ price scatter plot. Vertical striping at 0.5, 1.0,
+1.5, and 2.0 carat thresholds reflects buyer anchoring behavior ---
+diamonds are concentrated at round-number weights where price jumps
+discontinuously. This non-linear, stepped relationship favors tree-based
+models. Depth coloring shows no discernible pattern, confirming its weak
+individual correlation with price.}
+\label{fig:carat_price}
+\end{figure}
+
+\FloatBarrier
+
+%-------------------------------------------------------------------
+\section{Methodology}
+
+\subsection{Experimental Overview}
+
+Five model configurations were trained and evaluated across two versions
+of the dataset. The goal was not only to compare a linear and non-linear
+approach, but to directly test whether domain-informed preprocessing
+improves a Random Forest Regressor relative to feeding it the raw data
+and letting it figure out redundancy on its own. Table~\ref{tab:configs}
+summarizes all five configurations.
+
+\begin{table}[H]
+\caption{Summary of All Five Model Configurations}
+\label{tab:configs}
+\centering
+\begin{tabular}{llll}
+\toprule
+\textbf{Model} & \textbf{Dataset} & \textbf{Features} & \textbf{Target} \\
+\midrule
+Linear Regression   & Raw        & 9 (one-hot encoded) & raw price \\
+RFR Baseline        & Wrangled   & 6                   & log(price) \\
+RFR Sweep           & Wrangled   & all 63 subsets of 6 & log(price) \\
+RFR Baseline        & Raw        & 9                   & log(price) \\
+RFR Sweep           & Raw        & all subsets of 9    & log(price) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data Preprocessing}
+
+The EDA revealed several data quality issues that motivated a cleaning
+pipeline before modeling. The raw dataset contained 146 duplicate rows,
+35 rows where one or more physical dimensions ($x$, $y$, or $z$) were
+recorded as zero --- which is physically impossible for a real diamond
+--- and 3 rows with extreme dimension values consistent with data entry
+errors. Although these corruptions accounted for less than 0.35\% of the
+dataset, they were removed to prevent the model from learning
+nonsensical patterns such as a diamond having zero physical size.
+
+Beyond cleaning, the EDA showed a 0.95--0.98 intercorrelation block
+among carat, $x$, $y$, and $z$. Keeping all four would give the model
+four near-identical signals for the same underlying property --- physical
+size --- which risks inflating the apparent importance of size and
+obscuring the contributions of other features. Accordingly, $x$, $y$,
+and $z$ were dropped from the wrangled dataset and only carat was
+retained as the size proxy. The resulting wrangled dataset contains
+\textbf{53,756 rows} and \textbf{6 features}: carat, depth, table, cut,
+color, and clarity.
+
+Critically, the raw dataset experiments intentionally retained $x$, $y$,
+and $z$ along with the uncleaned rows in order to answer a direct
+question: does domain-informed preprocessing actually help a non-linear
+model, or is a Random Forest powerful enough to discover and discount
+redundant features on its own?
+
+\subsection{Target Variable and Encoding Strategy}
+
+All four RFR configurations were trained to predict $\log(\text{price})$
+rather than raw price. The price distribution in this dataset is heavily
+right-skewed, with a small number of very expensive diamonds pulling the
+tail. Training directly on raw price would cause the model to
+over-penalize errors on cheap diamonds in absolute terms relative to
+expensive ones. Log-transforming the target compresses this range,
+stabilizes variance across the price spectrum, and produces better
+wMAPE. Importantly, this is a modeling decision about the target
+variable only --- it is entirely independent of whether the raw or
+wrangled feature set is used.
+
+The Linear Regression baseline was intentionally left predicting raw
+price. This reflects how a Chapter 3 linear model would realistically
+be applied, and preserves the contrast between a straightforward
+baseline and a more carefully engineered pipeline. To ensure all five
+models are compared on the same scale, all RFR predictions are
+back-transformed via $\hat{y} = e^{\hat{y}_{\log}}$ before any metric
+is computed. Every R\textsuperscript{2}, RMSE, MAE, and wMAPE value
+reported in this paper is in raw dollar space.
+
+For categorical features, the RFR configurations used ordinal encoding
+--- cut, color, and clarity were mapped to integers preserving their
+natural grade ordering. Decision trees split on threshold values and do
+not assume equal spacing between categories, so ordinal encoding is
+appropriate. The Linear Regression used one-hot encoding instead, since
+linear models impose a linear relationship between encoded values and
+the target, making ordinal encoding mathematically inappropriate for
+categorical variables with no guaranteed equal spacing.
+
+\subsection{Train/Validation/Test Split}
+
+All five configurations used the same 70/15/15 split with
+\texttt{random\_state=42} for reproducibility. The wrangled dataset
+produced 37,640 training rows, 8,066 validation rows, and 8,066 test
+rows. For the Linear Regression, StandardScaler was fit exclusively on
+the training set and applied to validation and test sets to prevent data
+leakage.
+
+\subsection{Evaluation Metrics}
+
+Model performance was evaluated using four metrics, all computed in raw
+dollar space:
+
+\begin{itemize}
+    \item \textbf{wMAPE} (weighted Mean Absolute Percentage Error) ---
+    the primary selection metric:
+    $\text{wMAPE} = \frac{\sum |y_i - \hat{y}_i|}{\sum y_i}$
+    \item \textbf{RMSE} --- Root Mean Squared Error; penalizes large
+    errors more heavily than small ones
+    \item \textbf{MAE} --- Mean Absolute Error; the average dollar
+    deviation between predicted and actual price
+    \item \textbf{$R^2$} --- Coefficient of determination; proportion
+    of price variance explained by the model
+\end{itemize}
+
+wMAPE was chosen as the primary metric because it is scale-invariant and
+directly interpretable: a wMAPE of 0.07 means the model's predictions
+are off by 7\% of total diamond value on average. This makes it the
+most meaningful metric for comparing models across different price ranges
+and the most suitable for comparing the LR and RFR configurations on
+equal footing.
+
+\subsection{Random Forest Regressor --- Baseline and Combinatorial Sweep}
+
+The Random Forest Regressor was implemented using
+\texttt{sklearn.ensemble.RandomForestRegressor} with \texttt{n\_jobs=-1}
+to parallelize tree construction. For each dataset (wrangled and raw),
+two experiments were run.
+
+The \textbf{baseline model} used all available features with a fixed
+300 estimators to establish an initial performance reference before any
+feature optimization.
+
+The \textbf{combinatorial sweep} then exhaustively evaluated every
+non-empty subset of the available features crossed with 8 values of
+\texttt{n\_estimators} $\in \{1, 51, 101, 151, 201, 251, 301, 351\}$.
+For the wrangled dataset this produced $2^6 - 1 = 63$ subsets and
+$63 \times 8 = 504$ total trained models. For the raw dataset this
+produced $2^9 - 1 = 511$ subsets and $511 \times 8 = 4{,}088$ total
+trained models. In both cases the winning configuration was selected by
+validation wMAPE, and the best model was then evaluated on the held-out
+test set to produce the final reported metrics.
+
+\subsection{Linear Regression}
+
+The Linear Regression baseline was implemented using
+\texttt{sklearn.linear\_model.LinearRegression} on the raw
+\texttt{diamonds.csv} dataset. All 9 original features were retained.
+Categorical features (cut, color, clarity) were one-hot encoded,
+producing 26 total encoded features after dropping one dummy per
+category to avoid multicollinearity. All features were standardized
+using StandardScaler fit on the training set only. The model predicts
+raw price directly and represents the standard introductory regression
+approach from the course textbook.
+
+%-------------------------------------------------------------------
+\section{Results}
+\subsection{Linear Regression Baseline and its Limitations}
+
+Table~\ref{tab:lr_metrics} presents the full Train/Val/Test metrics for
+the Linear Regression model. The model achieves an $R^2$ of approximately
+0.92 across all splits, which appears to be reasonable at first glance, but the
+wMAPE of roughly 18.9\% reveals that predictions are off by nearly a
+dollar in five on average. The near-identical Train, Val, and Test
+metrics confirm the model is not overfitting --- it simply lacks the
+capacity to capture the non-linear nature of the data.
+
+\begin{table}[H]
+\caption{Linear Regression --- Train / Validation / Test Metrics}
+\label{tab:lr_metrics}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Train & 0.9198 & 1126.40 & 740.06 & 18.81\% \\
+Val   & 0.9223 & 1122.31 & 740.47 & 18.73\% \\
+Test  & 0.9169 & 1153.71 & 741.53 & 18.97\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:lr_scatter} shows the predicted vs.\ actual scatter
+plots for validation and test. The systematic fan shape --- where errors
+grow larger as price increases --- reflects the model's inability to
+handle the right-skewed price distribution and the non-linear
+carat/price relationship. A key difference between the use of log(price) in the RFR's.  Predictions for diamonds above \$10{,}000 are
+systematically underestimated.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{03_val_and_test_predicted_vs_actual.png}
+\caption{Linear Regression: predicted vs.\ actual price on validation
+(left) and test (right) sets. The fan-shaped error pattern widens at
+high price values, confirming the model cannot capture non-linear
+structure. Predictions for expensive diamonds are consistently
+underestimated.}
+\label{fig:lr_scatter}
+\end{figure}
+
+\FloatBarrier
+
+Figure~\ref{fig:lr_coef} shows the standardized feature coefficients.
+Carat has the largest positive coefficient by a wide margin,
+consistent with our findings in the EDA. Among the quality grades, clarity and color
+contribute meaningfully while cut-related terms contribute least ---
+again matching the EDA finding that cut carries very little independent
+price signal.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{04_feature_coefficients.png}
+\caption{Linear Regression standardized feature coefficients. Carat
+dominates. Cut-related one-hot terms cluster near zero, consistent with
+the EDA observation that cut grade carries minimal price signal
+independent of carat.}
+\label{fig:lr_coef}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{RFR on Raw Data -- Baseline}
+
+Transitioning to a non-linear ensemble approach yielded an immediate and drastic reduction in error. However, a central question of this study was whether domain-informed feature removal (excluding the redundant $x$, $y$, and $z$ dimensions) would outperform a brute-force approach that retained them. Table~\ref{tab:rfr_raw_baseline} shows the RFR baseline on the raw
+dataset with 300 trees and all 9 features including $x$, $y$, and $z$.
+The test wMAPE of \textbf{6.84\%} is already lower than the wrangled
+baseline (7.30\%), suggesting the Random Forest is extracting useful
+signal from the dimension features rather than being confused by their
+redundancy with carat.
+
+\begin{table}[H]
+\caption{RFR Baseline --- Raw Dataset (300 trees, 9 features)}
+\label{tab:rfr_raw_baseline}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Train & 0.9972 & 209.78 &  99.79 & 2.54\% \\
+Val   & 0.9795 & 575.89 & 274.17 & 6.94\% \\
+Test  & 0.9820 & 537.60 & 267.25 & 6.84\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RFR on Raw Data --- Combinatorial Sweep}
+
+Figure~\ref{fig:phase2_bestbyk_raw} shows the best-by-$k$ wMAPE curve
+for the raw sweep across all subsets of 9 features. The curve follows a
+similar pattern to the wrangled sweep but with a longer tail as $k$
+grows beyond 6, reflecting the additional features available. Unlike the
+wrangled sweep where performance plateaued at $k=6$, the raw sweep
+continues to improve through $k=9$, indicating that $x$, $y$, and $z$
+contribute incremental signal even beyond what carat alone provides.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{01_bestbyk_wMAPE_raw.png}
+\caption{Best validation wMAPE per feature subset size $k$ --- raw
+dataset. Performance continues to improve beyond $k=6$ as $x$, $y$,
+and $z$ are added, in contrast to the wrangled sweep which plateaued
+at $k=6$. This confirms the Random Forest extracts marginal signal from
+the dimension features.}
+\label{fig:phase2_bestbyk_raw}
+\end{figure}
+
+\FloatBarrier
+
+Figure~\ref{fig:phase2_top15_raw} shows the top 15 combinations from
+the raw sweep. The winning configuration is \textbf{all 9 features with
+301 trees}, achieving a validation wMAPE of 6.94\% and a test wMAPE of
+\textbf{6.84\%}.Note that the color does NOT denote the winning combination. The top bar does. 
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{16_top15_combos_wMAPE_bar_raw.png}
+\caption{Top 15 feature combinations by validation wMAPE --- raw
+dataset, 4,088 total models. The full 9-feature set wins, with
+combinations that include $x$, $y$, or $z$ alongside the core 6
+features consistently outperforming subsets that exclude them.}
+\label{fig:phase2_top15_raw}
+\end{figure}
+
+\FloatBarrier
+
+Table~\ref{tab:rfr_raw_best} summarizes the best raw sweep model.
+
+\begin{table}[H]
+\caption{RFR Best Model --- Raw Sweep (301 trees, all 9 features)}
+\label{tab:rfr_raw_best}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Train & 0.9972 & 209.83 &  99.80 & 2.54\% \\
+Val   & 0.9795 & 575.92 & 274.17 & 6.94\% \\
+Test  & 0.9820 & 537.58 & 267.24 & 6.84\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+%------------------------------------------------------------
+\subsection{RFR on Wrangled Data --- Baseline}
+
+Table~\ref{tab:rfr_wrangled_baseline} shows the RFR baseline metrics on
+the wrangled dataset with 300 trees and all 6 features. The improvement
+over Linear Regression is immediate and substantial: test wMAPE drops
+from 18.97\% to \textbf{7.30\%}, RMSE drops from \$1,153 to \$545, and
+$R^2$ rises to 0.981. The gap between train wMAPE (2.82\%) and
+val/test wMAPE ($\sim$7.3\%) is expected behavior for a Random Forest
+--- the model memorizes the training set but generalizes well, as
+confirmed by the near-identical val and test scores.
+
+\begin{table}[H]
+\caption{RFR Baseline --- Wrangled Dataset (300 trees, 6 features)}
+\label{tab:rfr_wrangled_baseline}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Train & 0.9973 & 209.30 & 110.82 & 2.82\% \\
+Val   & 0.9807 & 551.07 & 281.59 & 7.17\% \\
+Test  & 0.9810 & 544.69 & 286.68 & 7.30\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\FloatBarrier
+
+%-----------------------------------------------------------------------
+\subsection{RFR on Wrangled Data --- Combinatorial Sweep}
+
+Figure~\ref{fig:phase2_bestbyk_wrangled} shows how validation wMAPE
+evolves as the number of features $k$ increases from 1 to 6. With only
+carat ($k=1$), wMAPE is already 20.5\% --- far better than any other
+single feature, confirming carat as the dominant predictor. The steepest
+improvement occurs between $k=2$ and $k=3$ when color is added to carat
+and clarity, dropping wMAPE to 7.96\%. Performance continues to improve
+incrementally through $k=6$, confirming that all six features contribute
+meaningful signal and none should be dropped.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{01_bestbyk_wMAPE.png}
+\caption{Best validation wMAPE per feature subset size $k$ --- wrangled
+dataset. The steepest gain occurs at $k=3$ when color is added to carat
+and clarity. All six features together achieve the minimum validation
+wMAPE of 7.16\%, confirming no feature is redundant in the wrangled set.}
+\label{fig:phase2_bestbyk_wrangled}
+\end{figure}
+
+\FloatBarrier
+
+Figure~\ref{fig:phase2_top15_wrangled} shows the top 15 feature
+combinations ranked by validation wMAPE across all 504 models. The
+winning configuration is \textbf{all 6 features with 351 trees},
+achieving a validation wMAPE of 7.16\% and a test wMAPE of 7.30\%.Note that the color does NOT denote the winning combination. The top bar does. 
+Combinations that drop color or clarity fall noticeably into a second
+tier, while any combination lacking carat entirely produces wMAPE
+exceeding 60\% and does not appear in this ranking.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{16_top15_combos_wMAPE_bar.png}
+\caption{Top 15 feature combinations by validation wMAPE --- wrangled
+dataset, 504 total models. The full 6-feature set dominates. Dropping
+color or clarity creates a visible performance gap, while dropping carat
+is catastrophic.}
+\label{fig:phase2_top15_wrangled}
+\end{figure}
+
+\FloatBarrier
+
+Table~\ref{tab:rfr_wrangled_best} summarizes the best wrangled sweep
+model across all three splits.
+
+\begin{table}[H]
+\caption{RFR Best Model --- Wrangled Sweep (351 trees, all 6 features)}
+\label{tab:rfr_wrangled_best}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Split} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Train & 0.9973 & 209.22 & 110.77 & 2.82\% \\
+Val   & 0.9807 & 550.90 & 281.47 & 7.16\% \\
+Test  & 0.9810 & 544.95 & 286.60 & 7.30\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+
+Figure~\ref{fig:feat_importance_wrangled} shows feature importance
+scores for the best wrangled model. Carat dominates by a wide margin.
+Among the quality grades, clarity $>$ color $>$ cut --- exactly as
+anticipated from the EDA. Cut's low importance is consistent with the
+observation that modern cutting machinery has made high cut grades nearly
+universal, leaving little variance for the model to exploit.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{13_best_model_feature_importance.png}
+\caption{Feature importance scores --- best wrangled RFR model (351
+trees, all 6 features). Carat accounts for the majority of predictive
+power. Clarity ranks highest among the quality grades, confirming the
+EDA finding that clarity separates prices most cleanly across carat
+bins. Cut contributes least.}
+\label{fig:feat_importance_wrangled}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Full Model Comparison}
+
+Table~\ref{tab:full_comparison} consolidates the test set results for
+all five configurations. All RFR configurations substantially
+outperform Linear Regression. The raw sweep narrowly outperforms the
+wrangled sweep on test wMAPE (6.84\% vs.\ 7.30\%), indicating that the
+Random Forest extracts marginal additional signal from the collinear
+dimension features that were removed during preprocessing. Notably, the
+difference between the wrangled baseline and wrangled sweep best model
+is negligible (7.30\% vs.\ 7.30\%), confirming the baseline was already
+operating near the optimal configuration for the wrangled feature space.
+
+\begin{table}[H]
+\caption{Test Set Performance --- All Five Configurations}
+\label{tab:full_comparison}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Linear Regression          & 0.9169 & 1153.71 & 741.53 & 18.97\% \\
+RFR Wrangled Baseline      & 0.9810 &  544.69 & 286.68 &  7.30\% \\
+RFR Wrangled Sweep Best    & 0.9810 &  544.95 & 286.60 &  7.30\% \\
+RFR Raw Baseline           & 0.9820 &  537.60 & 267.25 &  6.84\% \\
+RFR Raw Sweep Best         & 0.9820 &  537.58 & 267.24 &  6.84\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Effect of Preprocessing}
+
+To quantify the value of the preprocessing pipeline, Phase 2 was also
+run on the \textit{raw} (unprocessed) dataset, which retained all 9
+original features including $x$, $y$, and $z$. Interestingly, the raw
+dataset's best 6-feature model achieved a similar wMAPE to the
+preprocessed version --- when the model was allowed to discover $x$,
+$y$, $z$ naturally, it found comparable signal. However, the
+preprocessed approach is preferable because it:
+
+\begin{enumerate}
+    \item Uses a theoretically motivated, simpler feature set
+    \item Avoids feeding the model four near-identical size proxies
+    \item Demonstrates that domain-informed engineering matches brute-force feature inclusion
+\end{enumerate}
+
+\subsection{RFR Predicted vs.\ Actual}
+
+Figure~\ref{fig:rfr_scatter} shows the predicted vs.\ actual scatter
+plots for the best RFR model. The points cluster tightly around the
+diagonal, with noticeably less fan-shaped spreading than the LR model,
+especially at higher price values.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{14_best_model_val_and_test_scatter.png}
+\caption{Best RFR model: predicted vs.\ actual price on validation (left)
+and test (right) sets. Points cluster tightly along the diagonal across
+the full price range, with no systematic fan-shape bias. Residual spread
+is roughly uniform, indicating the log-transform successfully stabilized
+variance.}
+\label{fig:rfr_scatter}
+\end{figure}
+
+\FloatBarrier
+\section{Discussion}
+
+\subsection{RFR vs.\ Linear Regression}
+
+Table~\ref{tab:comparison} provides a side-by-side comparison of both
+models on the test set. The RFR outperforms Linear Regression on every
+metric. The wMAPE improvement --- from 18.97\% to 7.30\% --- represents
+roughly a \textbf{2.6$\times$ reduction in relative prediction error}.
+
+\begin{table}[H]
+\caption{Model Comparison --- Test Set Performance}
+\label{tab:comparison}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{$R^2$} & \textbf{RMSE (\$)} & \textbf{MAE (\$)} & \textbf{wMAPE} \\
+\midrule
+Linear Regression & 0.9169 & 1153.71 & 741.53 & 18.97\% \\
+Random Forest     & 0.9810 & 544.69  & 286.68 & 6.84\%  \\
+\midrule
+\textbf{Improvement} & +6.9\% $R^2$ & $-$52.8\% & $-$61.3\% & \textbf{$-$61.5\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The core reason for this gap is the non-linear, stepped carat/price
+relationship documented in Section II. Linear Regression fundamentally
+cannot model the discontinuous price jumps at round-number carat
+thresholds or the interaction effects between carat and quality grade
+that cause color and clarity's importance to increase with diamond size.
+Random Forests handle both through recursive binary splits and
+ensembling.
+
+Another factor is that Linear Regression predicted raw prices on a
+right-skewed target, while the RFR predicted log-prices and
+back-transformed. This alone accounts for some of the performance gap
+independent of model complexity.
+
+\subsection{Market Dynamics: Where the RFR Predicts Well}
+
+The RFR performs best on:
+
+\begin{itemize}
+    \item \textbf{Mid-range diamonds (roughly \$2,000--\$8,000)} where
+    there are sufficient training examples and the carat/price relationship
+    is smooth between round-number thresholds.
+    \item \textbf{Diamonds with high-clarity grades (VVS1, IF)} where
+    clarity is the strongest and most consistent individual predictor.
+    \item \textbf{Carat values near the center of the training distribution}
+    where the forest has many nearby reference examples.
+\end{itemize}
+
+\subsection{Market Dynamics: Where the RFR Struggles}
+
+The model is likely to produce larger errors on:
+
+\begin{itemize}
+    \item \textbf{Diamonds just above a round-number carat threshold}
+    (e.g., a 1.01 ct vs.\ a 0.99 ct diamond). The market prices these
+    very differently despite near-identical physical properties. The
+    model can approximate this jump but not perfectly.
+    \item \textbf{Very expensive diamonds (\$15,000+)} where training data
+    is sparse, the forest has few comparable examples, and predictions
+    are pulled toward the mean of observed high-priced stones.
+    \item \textbf{Unusual combination diamonds} (e.g., low carat but
+    extremely high clarity) where the interaction between features
+    falls outside common patterns in the training distribution.
+\end{itemize}
+
+\subsection{Cut: The Weakest Feature}
+
+One of the clearest confirmed hypotheses from this project is that
+\textbf{cut is the least predictive quality feature}. Despite being the
+first of the ``4 Cs'' in popular diamond education, it showed the lowest
+feature importance in the RFR, the paradoxical mean price ordering in
+the EDA, and barely separates prices even at controlled carat levels. The
+explanation is that modern cutting machinery has commoditized high cut
+grades --- the supply of Ideal-cut diamonds is so large that cut alone
+carries little pricing signal.
+
+%-------------------------------------------------------------------
+\section{Conclusion}
+
+This project demonstrated that diamond price prediction is fundamentally a non-linear problem, and that the choices made during the exploratory phase—data cleaning, feature removal, and target transformation—are just as critical as model selection. Visualizing the "fan-shaped" error distribution of the Linear Regression compared to the tight, diagonal alignment of the Random Forest provided a clear intuition for why ensemble methods dominate this domain: the diamond market does not value stones in a smooth, additive fashion. Instead, pricing is driven by complex interactions between the "4 Cs" that a linear model simply lacks the capacity to map.
+
+The Random Forest Regressor, optimized through a combinatorial search, achieved a test wMAPE of \textbf{6.84\%}, representing a $2.6\times$ improvement over the Linear Regression baseline. The results confirm that while carat is the primary driver of value, the model’s ability to capture the "size paradox" and the varying importance of quality grades across different weight classes is what drives its high predictive accuracy.
+
+Future work will focus on the "round-number" pricing phenomenon identified during the EDA. Because buyer anchoring at thresholds like 1.0 and 1.5 carats creates discontinuous price jumps, future iterations could benefit from explicit feature engineering—such as binary indicators for "on-the-carat" weights—to help the model navigate these psychological thresholds more precisely. 
+
+%-------------------------------------------------------------------
+\begin{thebibliography}{00}
+\bibitem{course_slides}
+Dr. William Jones, ``Decision Trees and Random Forrests,' Machine Learning Slides, Coastal Carolina University, Conway, SC, USA, 2026.
+
+\bibitem{diamonds_data} A. Schwab-McCoy, "Diamonds Dataset," in \textit{Machine Learning}. Zyante Inc., 2025. [Online]. Available: https://learn.zybooks.com (Accessed: Mar. 9, 2026).
+
+\bibitem{zybooks_ml} A. Schwab-McCoy, \textit{Machine Learning}. Zyante Inc., 2025. ISBN: 979-8-203-14105-7. [Online]. Available: https://learn.zybooks.com
+\end{thebibliography}
+
+\end{document}
